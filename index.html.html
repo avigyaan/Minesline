@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Minesline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Silkscreen:wght@400;700&display=swap">
+<style>
+/* Layout: one narrow column. A pixel-art cross-section of the mine on top, the shaft choice under it, the ledger of risks taken last. */
+:root {
+  --bg: #dde2e6;
+  --panel: #eceff1;
+  --ink: #1b2228;
+  --muted: #55626d;
+  --line: #aab4bc;
+  --accent: #d4571f;
+  --accent-ink: #ffffff;
+  --ok: #217a5a;
+  --warn: #a87a0f;
+  --bad: #bb3434;
+  --shadow: #b3bcc4;
+  --font-display: "Silkscreen", "Courier New", monospace;
+  --font-logo: "Silkscreen", "Courier New", monospace;
+  --font-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161a;
+    --panel: #1a2026;
+    --ink: #e5e9ed;
+    --muted: #8f9ba6;
+    --line: #34404a;
+    --accent: #ee7b3b;
+    --accent-ink: #1c1009;
+    --ok: #46c29a;
+    --warn: #e0b23e;
+    --bad: #e85d5f;
+    --shadow: #0a0d10;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161a;
+  --panel: #1a2026;
+  --ink: #e5e9ed;
+  --muted: #8f9ba6;
+  --line: #34404a;
+  --accent: #ee7b3b;
+  --accent-ink: #1c1009;
+  --ok: #46c29a;
+  --warn: #e0b23e;
+  --bad: #e85d5f;
+  --shadow: #0a0d10;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 724px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mark { display: inline-flex; align-items: center; gap: 12px; font-family: var(--font-logo); font-weight: 700; font-size: 32px; letter-spacing: 0.02em; line-height: 1; margin: 0; }
+.mark .word span { color: var(--accent); }
+.gem { width: 33px; height: 45px; flex: none; shape-rendering: crispEdges; }
+.dayline { font-size: 13px; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+.scene-box { border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--shadow); background: #07090c; line-height: 0; position: relative; display: flex; justify-content: center; }
+#scene { display: block; max-width: 100%; image-rendering: pixelated; image-rendering: crisp-edges; width: 100%; aspect-ratio: 8 / 5; }
+.msg { min-height: 1.5em; font-weight: 500; margin: 0; }
+.msg.bad { color: var(--bad); }
+.msg.good { color: var(--ok); }
+.hud { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.stat { background: var(--panel); border: 2px solid var(--line); padding: 8px 12px; min-width: 0; }
+.stat small { display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.stat b { font-family: var(--font-display); font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; font-weight: 700; }
+.stat.haul b { color: var(--accent); }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tools .hint { font-size: 13px; color: var(--muted); flex: 1 1 200px; min-width: 0; }
+.tool { font: inherit; font-weight: 500; background: var(--panel); color: var(--ink); border: 2px solid var(--line); padding: 6px 12px; cursor: pointer; }
+.tool[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.tool:disabled { opacity: 0.45; cursor: not-allowed; }
+.badge { display: inline-block; font-weight: 500; padding: 6px 12px; border: 2px solid var(--line); background: var(--panel); }
+.badge.off { opacity: 0.45; text-decoration: line-through; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 17px; margin: 0; letter-spacing: 0.02em; }
+.shafts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.shaft {
+  font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+  background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--shadow);
+  padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  transition: transform 0.06s linear, box-shadow 0.06s linear;
+}
+.shaft:hover:not(:disabled) { border-color: var(--accent); }
+.shaft:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--shadow); }
+.shaft:disabled { cursor: not-allowed; opacity: 0.55; box-shadow: none; }
+.shaft.aim { border-color: var(--accent); border-style: dashed; }
+.shaft .name { font-family: var(--font-display); font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.shaft .tag { font-family: var(--font-body); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.tag.clear { color: var(--ok); } .tag.mine { color: var(--bad); }
+.gauge { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; height: 10px; }
+.gauge i { background: var(--line); display: block; }
+.gauge i.on.lo { background: var(--ok); } .gauge i.on.mid { background: var(--warn); } .gauge i.on.hi { background: var(--bad); }
+.row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.row b { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 700; }
+.pay b { color: var(--accent); font-family: var(--font-display); font-size: 16px; }
+.cash {
+  font: inherit; font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: 0.02em;
+  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--shadow);
+  padding: 12px 16px; cursor: pointer; width: 100%;
+}
+.cash:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--shadow); }
+.cash:disabled { opacity: 0.5; cursor: not-allowed; }
+.cashnote { font-size: 13px; color: var(--muted); margin: -8px 0 0; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.result { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.result[hidden] { display: none; }
+#play { margin: 0; max-width: none; width: 100%; }
+.result .big { font-family: var(--font-display); font-weight: 700; font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; }
+.result .big.lost { color: var(--bad); } .result .big.won { color: var(--accent); }
+.result p { margin: 0; }
+.sharebox { width: 100%; min-height: 96px; resize: none; font: 14px/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; background: var(--bg); color: var(--ink); border: 2px solid var(--line); padding: 8px 10px; }
+.actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.actions .cash { width: auto; font-size: 14px; padding: 8px 16px; }
+.next { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.ledger-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+td.safe { color: var(--ok); } td.mine { color: var(--bad); font-weight: 700; } td.shield { color: var(--warn); }
+details { border-top: 2px solid var(--line); padding-top: 12px; }
+summary { cursor: pointer; font-family: var(--font-display); font-weight: 700; font-size: 15px; }
+details ul { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 65ch; }
+.foot { font-size: 12px; color: var(--muted); max-width: 65ch; }
+@media (max-width: 480px) {
+  .mark { font-size: 22px; gap: 8px; }
+  .gem { width: 22px; height: 30px; }
+  .stat b { font-size: 17px; }
+  .shafts { gap: 8px; }
+  .shaft { padding: 8px 8px 10px; }
+  .shaft .name { font-size: 12px; }
+  .pay b { font-size: 13px; }
+  .row { font-size: 12px; flex-direction: column; gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .shaft { transition: none; } }
+</style>
+
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <h1 class="mark" aria-label="Minesline">
+      <svg class="gem" id="gem" viewBox="0 0 11 15" aria-hidden="true"></svg>
+      <span class="word">Mines<span>line</span></span>
+    </h1>
+    <div class="dayline" id="dayline">Dig No. 1</div>
+  </header>
+
+  <div class="scene-box"><canvas id="scene" aria-label="Pixel-art cross-section of the mine showing your miner at the bottom of the shaft" role="img"></canvas></div>
+  <p class="msg" id="msg" aria-live="polite">Three shafts, one cave-in waiting. Read the odds and pick one.</p>
+
+  <section class="hud" aria-label="Run status">
+    <div class="stat"><small>Cleared</small><b id="stDepth">0 m</b></div>
+    <div class="stat"><small>Layer</small><b id="stLayer">1 / 20</b></div>
+    <div class="stat haul"><small>Haul</small><b id="stHaul">0</b></div>
+  </section>
+
+  <section class="tools" id="tools" aria-label="Tools">
+    <button class="tool" id="toolLantern" type="button" aria-pressed="false">Lantern &times;1</button>
+    <span class="badge" id="toolShield">Shield &times;1</span>
+    <span class="hint" id="toolHint">The lantern shows what is really behind one shaft. The shield survives one cave-in.</span>
+  </section>
+
+  <section id="play" class="wrap" style="gap:16px">
+    <h2 id="prompt">Layer 1</h2>
+    <div class="shafts" id="shafts"></div>
+    <button class="cash" id="cashout" type="button">Cash out 0</button>
+    <p class="cashnote" id="cashnote">Cashing out ends your dig for today and locks in your haul. A cave-in wipes all of it.</p>
+  </section>
+
+  <section id="result" class="result" hidden></section>
+
+  <section aria-label="Risk ledger">
+    <h2 style="margin-bottom:8px">Ledger</h2>
+    <div class="ledger-wrap">
+      <table>
+        <thead><tr><th>Layer</th><th>Shaft</th><th>Cave-in odds</th><th>Result</th></tr></thead>
+        <tbody id="ledger"><tr><td colspan="4" style="color:var(--muted)">Nothing dug yet.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details>
+    <summary>How it works</summary>
+    <ul>
+      <li>Everyone gets the same mountain each day, and you get one dig.</li>
+      <li>Each layer has three shafts. Every shaft shows a tremor gauge, its exact chance of a cave-in, and the points it pays.</li>
+      <li>Some layers have two cave-ins behind three shafts. Deeper layers hit that more often.</li>
+      <li>Dig a safe shaft and the points join your haul. Dig a cave-in and your whole haul is gone.</li>
+      <li>Cash out any time to bank the haul and stop. Reach bedrock at layer 20 for a 100 point bonus.</li>
+      <li>The odds shown are the real ones, and the board is fixed for the day.</li>
+    </ul>
+  </details>
+  <p class="foot">Points are for fun only. There is no money, no prize and nothing to buy.</p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var MAXL = 20, DEPTH_PER = 12, LH = 14;
+  var EPOCH = Date.UTC(2026, 11, 5);
+  var STORE = "minesline.run";
+
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function dayNo(key) {
+    var p = key.split("-").map(Number);
+    return Math.max(1, Math.round((Date.UTC(p[0], p[1] - 1, p[2]) - EPOCH) / 86400000) + 1);
+  }
+  function hash(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /* ---------- the mountain ---------- */
+  var layerCache = {};
+  function genLayer(key, layer) {
+    var ck = key + "|" + layer;
+    if (layerCache[ck]) return layerCache[ck];
+    var R = rng(hash("minesline|" + key + "|" + layer));
+    var r = [0, 0, 0].map(function () { return Math.round(10 + R() * 82); });
+    var k = layer <= 3 ? 1 : layer <= 9 ? (R() < 0.35 ? 2 : 1) : (R() < 0.65 ? 2 : 1);
+    var w = r.map(function (x) { return Math.pow(x / 100, 2) + 0.01; });
+    var subs = k === 1 ? [[0], [1], [2]] : [[0, 1], [0, 2], [1, 2]];
+    var sw = subs.map(function (s) { return s.reduce(function (a, i) { return a * w[i]; }, 1); });
+    var tot = sw.reduce(function (a, b) { return a + b; }, 0);
+    var u = R() * tot, ch = subs.length - 1;
+    for (var i = 0; i < subs.length; i++) { if (u < sw[i]) { ch = i; break; } u -= sw[i]; }
+    var mines = [false, false, false];
+    subs[ch].forEach(function (j) { mines[j] = true; });
+    var p = [0, 0, 0];
+    subs.forEach(function (s, i) { s.forEach(function (j) { p[j] += sw[i] / tot; }); });
+    var base = 12 + 4 * layer;
+    var pay = r.map(function (x) { return Math.round(base * (0.5 + x / 50)); });
+    return (layerCache[ck] = { r: r, mines: mines, p: p, pay: pay, k: k });
+  }
+
+  /* ---------- run state ---------- */
+  function fresh(key) {
+    return { key: key, actions: [], layer: 1, haul: 0, lantern: true, shield: true, status: "play", ledger: [], peek: {} };
+  }
+  function step(s, a) {
+    if (s.status !== "play") return s;
+    var L = genLayer(s.key, s.layer);
+    if (a.t === "lantern") {
+      if (!s.lantern) return s;
+      s.lantern = false;
+      s.peek[s.layer] = { i: a.i, mine: L.mines[a.i] };
+    } else if (a.t === "cash") {
+      s.status = "cashed";
+    } else if (a.t === "dig") {
+      var i = a.i;
+      if (L.mines[i]) {
+        if (s.shield) {
+          s.shield = false;
+          s.ledger.push({ layer: s.layer, i: i, p: L.p[i], pay: 0, res: "shield" });
+          s.layer++;
+        } else {
+          s.ledger.push({ layer: s.layer, i: i, p: L.p[i], pay: 0, res: "mine", lost: s.haul });
+          s.status = "dead";
+        }
+      } else {
+        s.haul += L.pay[i];
+        s.ledger.push({ layer: s.layer, i: i, p: L.p[i], pay: L.pay[i], res: "safe" });
+        s.layer++;
+      }
+      if (s.status === "play" && s.layer > MAXL) { s.status = "bedrock"; s.haul += 100; }
+    }
+    s.actions.push(a);
+    return s;
+  }
+  function replay(key, actions) {
+    var s = fresh(key);
+    actions.forEach(function (a) { step(s, a); });
+    return s;
+  }
+  function score(s) { return s.status === "dead" ? 0 : s.haul; }
+  function cleared(s) { return Math.min(MAXL, s.layer - 1) * DEPTH_PER; }
+
+  var KEY = todayKey();
+  var S;
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE);
+      if (raw) {
+        var o = JSON.parse(raw);
+        if (o && o.key === KEY && Array.isArray(o.actions)) return replay(KEY, o.actions);
+      }
+    } catch (e) {}
+    return fresh(KEY);
+  }
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify({ key: S.key, actions: S.actions })); } catch (e) {}
+  }
+  S = load();
+
+  /* ---------- scene (clean pixel art: one art pixel = one whole block of screen pixels) ---------- */
+  var cv = document.getElementById("scene");
+  var cx = cv.getContext("2d");
+  var AW = 240, AH = 150, PAD = 80, BWD = 400, LAY = 30, FY = 88, SX0 = 107, SX1 = 133, MXC = 120;
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var shown = S.layer - 1;
+  var fx = { digging: 0, sparkAt: -1e9, shakeAt: -1e9, deathAt: -1e9 };
+  var rubble = S.status === "dead";
+
+  function mk() { var c = document.createElement("canvas"); c.width = BWD; c.height = AH; return c; }
+  var artW = AW;
+  var off = mk(), o = off.getContext("2d");
+  var rockC = mk(), rc = rockC.getContext("2d");
+  var ovlC = mk(), oc = ovlC.getContext("2d");
+  var rockData = rc.createImageData(BWD, AH), ovlData = oc.createImageData(BWD, AH);
+  var lastCam = null;
+
+  function resize() {
+    var box = cv.parentElement;
+    var bw = box.clientWidth || 720;
+    var dpr = Math.min(3, window.devicePixelRatio || 1);
+    var ps = Math.max(1, Math.floor(bw * dpr / AW));
+    artW = Math.min(BWD, Math.floor(bw * dpr / ps));
+    cv.width = artW * ps; cv.height = AH * ps;
+    cv.style.width = (cv.width / dpr) + "px";
+    cv.style.height = (cv.height / dpr) + "px";
+  }
+  function h2(x, y) {
+    var h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) >>> 0;
+    h = (h ^ (h >>> 13)) >>> 0;
+    h = Math.imul(h, 1274126177) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  function R(x, y, w, h, c) { o.fillStyle = c; o.fillRect(x, y, w, h); }
+  function pxl(x0, y0, x1, y1, col) {
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    o.fillStyle = col;
+    var dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1, err = dx + dy;
+    for (var n = 0; n < 400; n++) {
+      o.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      var e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  function disc(cx0, cy0, r, col) {
+    o.fillStyle = col;
+    for (var dy = -r; dy <= r; dy++) { var w = Math.floor(Math.sqrt(r * r - dy * dy) + 0.5); o.fillRect(cx0 - w, cy0 + dy, 2 * w + 1, 1); }
+  }
+
+  /* tiny 3x5 pixel digits for the depth plaques */
+  var GL = {
+    "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
+    "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "111", "001", "111"],
+    "4": ["101", "101", "111", "001", "001"], "5": ["111", "100", "111", "001", "111"],
+    "6": ["111", "100", "111", "101", "111"], "7": ["111", "001", "001", "001", "001"],
+    "8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"],
+    "m": ["00000", "11010", "10101", "10101", "10101"]
+  };
+  function textW(s) { var w = 0; for (var i = 0; i < s.length; i++) w += GL[s[i]][0].length + 1; return w - 1; }
+  function pxText(s, x, y, col) {
+    o.fillStyle = col;
+    for (var i = 0; i < s.length; i++) {
+      var g = GL[s[i]];
+      for (var r = 0; r < 5; r++) for (var c = 0; c < g[r].length; c++) if (g[r][c] === "1") o.fillRect(x + c, y + r, 1, 1);
+      x += g[0].length + 1;
+    }
+  }
+
+  var BANDS = [
+    { b: [123, 90, 72], l: [143, 108, 87], d: [97, 68, 54] },
+    { b: [106, 114, 128], l: [126, 135, 149], d: [84, 91, 104] },
+    { b: [86, 95, 134], l: [106, 116, 160], d: [68, 75, 108] },
+    { b: [90, 74, 134], l: [110, 92, 156], d: [70, 58, 106] },
+    { b: [122, 63, 88], l: [146, 80, 107], d: [95, 48, 69] }
+  ];
+  var ORE = [
+    { m: "#f0b43a", l: "#ffe08a", d: "#a8741a" }, { m: "#3fd1c0", l: "#8af0e0", d: "#1f8f86" },
+    { m: "#9a6cf0", l: "#c9a8ff", d: "#5c3fb0" }, { m: "#e060c0", l: "#ff9fe0", d: "#9a2f84" },
+    { m: "#ff6a4a", l: "#ff9f84", d: "#a8321e" }
+  ];
+
+  function buildRock(cam) {
+    var d = rockData.data;
+    for (var y = 0; y < AH; y++) {
+      var wy = y + cam;
+      for (var x = 0; x < BWD; x++) {
+        var i = (y * BWD + x) * 4;
+        if (wy < 0) { d[i + 3] = 0; continue; }
+        var B = BANDS[Math.min(4, Math.floor(wy / (LAY * 4)))], col = B.b, m = wy % LAY;
+        if (m === 0 && wy > 0) col = B.d;
+        else if (m === 1 && wy > 1) col = B.l;
+        else {
+          var h = h2((x - PAD) >> 1, wy >> 1);
+          if (h < 0.09) col = B.d; else if (h > 0.91) col = B.l;
+        }
+        d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
+      }
+    }
+    rc.putImageData(rockData, 0, 0);
+  }
+
+  var ALPHA = [0, 46, 92, 138, 186];
+  function lvl(d) { return d < 34 ? 0 : d < 54 ? 1 : d < 76 ? 2 : d < 100 ? 3 : 4; }
+  function buildOverlay(cam, t) {
+    var d = ovlData.data, flick = (!reduce && Math.floor(t / 200) % 3 === 0) ? 2 : 0, ly = FY - 14;
+    for (var y = 0; y < AH; y += 2) {
+      for (var x = 0; x < BWD; x += 2) {
+        var wy = y + cam, a = 0;
+        if (wy >= 0) {
+          var dx = x - PAD - MXC, dy = (y - ly) * 1.15;
+          var l1 = lvl(Math.sqrt(dx * dx + dy * dy) - flick);
+          var l2 = wy < 8 ? 0 : wy < 18 ? 1 : wy < 30 ? 2 : wy < 44 ? 3 : 4;
+          a = ALPHA[Math.min(l1, l2)];
+        }
+        for (var k = 0; k < 4; k++) {
+          var i = ((y + (k >> 1)) * BWD + x + (k & 1)) * 4;
+          d[i] = 4; d[i + 1] = 6; d[i + 2] = 12; d[i + 3] = a;
+        }
+      }
+    }
+    oc.putImageData(ovlData, 0, 0);
+  }
+
+  function drawShaft(cam, wm) {
+    var sy = -cam, fl = wm - cam, y0 = Math.max(sy, 0);
+    if (fl <= 0) return;
+    R(SX0, y0, SX1 - SX0, fl - y0, "#141922");
+    o.fillStyle = "#0e1218";
+    for (var y = y0; y < fl; y += 3) for (var x = SX0; x < SX1; x += 3) if (h2(x, y + cam) > 0.8) o.fillRect(x, y, 1, 1);
+    R(SX0 - 2, y0, 2, fl - y0, "#7a5530"); R(SX1, y0, 2, fl - y0, "#7a5530");
+    R(SX0 - 2, y0, 1, fl - y0, "#a8793f"); R(SX1, y0, 1, fl - y0, "#a8793f");
+    for (var l = 0; l * LAY < wm; l++) {
+      var by = (l === 0 ? 3 : l * LAY) - cam;
+      if (by < -4 || by > AH) continue;
+      R(SX0 - 2, by, SX1 - SX0 + 4, 1, "#a8793f");
+      R(SX0 - 2, by + 1, SX1 - SX0 + 4, 2, "#7a5530");
+      R(SX0 - 2, by + 3, SX1 - SX0 + 4, 1, "#4e341c");
+      if (l >= 1) {
+        var txt = (l * DEPTH_PER) + "m", w = textW(txt), px0 = SX1 + 5;
+        R(px0, by - 3, w + 4, 9, "#2c3744"); R(px0 + 1, by - 2, w + 2, 7, "#0c1016");
+        pxText(txt, px0 + 2, by - 1, "#aab6c4");
+      }
+    }
+    R(SX0 - 2, fl, SX1 - SX0 + 4, 1, "#a8793f");
+    R(SX0 - 2, fl + 1, SX1 - SX0 + 4, 2, "#7a5530");
+    R(SX0 - 2, fl + 3, SX1 - SX0 + 4, 1, "#4e341c");
+  }
+
+  function prism(x, y, h, p) {
+    var top = y - h;
+    R(x + 1, top, 1, 1, p.l);
+    for (var ry = top + 1; ry <= y; ry++) { R(x, ry, 1, 1, p.l); R(x + 1, ry, 1, 1, p.m); R(x + 2, ry, 1, 1, p.d); }
+  }
+  function drawOre(cam, t) {
+    var l0 = Math.max(1, Math.floor(cam / LAY) - 1);
+    for (var l = l0; l <= l0 + 6; l++) {
+      for (var c = 0; c < 3; c++) {
+        var side = h2(l, c + 40) < 0.5 ? -1 : 1;
+        var x = side < 0 ? -40 + Math.floor(h2(l, c + 70) * 128) : 150 + Math.floor(h2(l, c + 70) * 130);
+        var y = l * LAY + 8 + Math.floor(h2(l, c + 90) * (LAY - 14)) - cam;
+        var kind = h2(l, c + 120), P = ORE[Math.min(4, Math.floor(l / 4))];
+        if (kind < 0.55) {
+          prism(x - 4, y, 5, P); prism(x, y, 8, P); prism(x + 4, y, 6, P);
+        } else if (kind < 0.85) {
+          for (var k = 0; k < 4; k++) {
+            var nx = x - 4 + Math.floor(h2(l + k, c + 11) * 9), ny = y - 3 + Math.floor(h2(l + k, c + 23) * 5);
+            R(nx, ny, 2, 2, "#e2a93a"); R(nx, ny, 1, 1, "#fff0a0"); R(nx + 1, ny + 1, 1, 1, "#a8741a");
+          }
+          if (!reduce && Math.floor(t / 400 + l * 3 + c) % 6 === 0) { R(x - 2, y, 5, 1, "#fff3b0"); R(x, y - 2, 1, 5, "#fff3b0"); }
+        }
+      }
+    }
+  }
+
+  var SPR = [
+    ".....ooo.....", "...ooHHHoo...", "..oHhHLHHDo..", "oDDDDDDDDDDDo", ".ossssssssso.", ".ossesssesso.",
+    ".osssSSSssso.", "..ossssssso..", ".oTTTTTTTTTo.", "oTtTRRRRRTtTo", "oTtTTTTTTTtTo", "oTtTRRRRRTtTo",
+    "osoTTTTTTToso", ".ooPPPPPPPoo.", "..oPPPoPPPo..", "..oPPPoPPPo..", "..oBBBoBBBo..", "..ooooooooo.."
+  ];
+  var PAL = { o: "#1b1626", H: "#f2872b", h: "#ffb35c", D: "#c4600f", L: "#fff3a8", s: "#f2c19a", S: "#c98b66", e: "#1b1626",
+              T: "#35a7ad", t: "#237f86", R: "#e3eef0", P: "#3b4470", B: "#4b3426" };
+  function drawMiner(t) {
+    var dead = S.status === "dead", dig = fx.digging && !dead;
+    var bob = (!reduce && !dig && !dead) ? Math.floor(t / 700) % 2 : 0;
+    var blink = !reduce && (t % 3600) < 130;
+    var sx = MXC - 6, sy0 = FY - 18;
+    for (var pass = 0; pass < 2; pass++) {
+      for (var r = 0; r < SPR.length; r++) {
+        if ((pass === 0) !== (r >= 14)) continue;
+        for (var c = 0; c < 13; c++) {
+          var ch = SPR[r][c];
+          if (ch === ".") continue;
+          if (ch === "e" && (blink || dead)) ch = "s";
+          R(sx + c, sy0 + r + (r < 14 ? bob : 0), 1, 1, PAL[ch]);
+        }
+      }
+    }
+    var hx = sx + 11, hy = sy0 + 12 + bob, HB = "#8a6a40", HL = "#e2e8ec", HD = "#8f9ba3";
+    var f = dig ? Math.floor(t / 150) % 4 : -1;
+    if (dead) return;
+    if (f < 0) { pxl(hx + 1, hy, hx + 4, hy + 5, HB); R(hx + 3, hy + 5, 4, 1, HL); R(hx + 3, hy + 6, 4, 1, HD); }
+    else if (f === 0) { pxl(hx + 1, hy - 1, hx + 1, hy - 10, HB); R(hx - 3, hy - 11, 9, 1, HL); R(hx - 3, hy - 10, 1, 1, HD); R(hx + 5, hy - 10, 1, 1, HD); }
+    else if (f === 1) { pxl(hx + 1, hy, hx + 7, hy - 7, HB); pxl(hx + 5, hy - 10, hx + 10, hy - 5, HL); }
+    else if (f === 2) { pxl(hx + 1, hy, hx + 6, hy + 5, HB); R(hx + 5, hy + 5, 6, 1, HL); R(hx + 5, hy + 6, 6, 1, HD); }
+    else { pxl(hx + 1, hy, hx + 4, hy + 5, HB); R(hx + 3, hy + 5, 4, 1, HL); R(hx + 3, hy + 6, 4, 1, HD);
+           R(hx + 8, FY - 2, 1, 1, "#cfd3da"); R(hx + 10, FY - 4, 1, 1, "#cfd3da"); }
+  }
+  function drawRubble(t) {
+    var G = ["#8b8d94", "#6a6c75", "#4a4c55"];
+    for (var k = 0; k < 44; k++) {
+      var rx = SX0 + 1 + Math.floor(h2(k, 51) * (SX1 - SX0 - 4));
+      var fin = FY - 3 - Math.floor(h2(k, 52) * 14 * (1 - Math.abs(rx - MXC) / 17));
+      var p = Math.max(0, Math.min(1, (t - fx.deathAt) / 450 - h2(k, 53) * 0.3));
+      var y = fin - Math.round((1 - p * p) * 60);
+      R(rx, y, 3, 3, G[k % 3]); R(rx, y, 2, 1, "#a9abb3");
+    }
+  }
+
+  function ridge(sy, base, amp, seed, color) {
+    o.fillStyle = color;
+    for (var x = -PAD; x < AW + PAD; x++) {
+      var h = Math.max(0, Math.round(base + amp * (0.55 * Math.sin(x * 0.045 + seed) + 0.3 * Math.sin(x * 0.11 + seed * 2) + 0.15 * Math.sin(x * 0.23 + seed * 3))));
+      o.fillRect(x, sy - h, 1, h);
+    }
+  }
+  function drawSurface(cam, t) {
+    var sy = -cam;
+    if (sy <= 0) return;
+    o.save(); o.beginPath(); o.rect(-PAD, 0, BWD, sy); o.clip();
+    var SKY = ["#1b1f4a", "#262a63", "#3a3375", "#58407f", "#8a4f78", "#cc6b68", "#f09a6a"], i;
+    for (i = 0; i <= 6; i++) {
+      var y1 = sy - i * 9, y0 = i === 6 ? 0 : Math.max(0, y1 - 9);
+      if (y1 <= 0) break;
+      R(-PAD, y0, BWD, y1 - y0, SKY[6 - i]);
+    }
+    for (i = 0; i < 40; i++) {
+      var sy2 = sy - 62 - Math.floor(h2(i, 2) * 50);
+      if (sy2 < 0 || (!reduce && Math.floor(t / 700 + i) % 11 === 0)) continue;
+      R(-PAD + Math.floor(h2(i, 1) * BWD), sy2, 1, 1, i % 4 === 0 ? "#bcd0ff" : "#ffffff");
+    }
+    disc(46, sy - 8, 11, "#f8b883"); disc(46, sy - 8, 8, "#ffe2b0");
+    ridge(sy, 8, 14, 1.3, "#5a4784");
+    ridge(sy, 3, 9, 4.1, "#2e2858");
+    o.restore();
+    R(70, sy - 9, 14, 9, "#1a2040");
+    for (i = 0; i < 5; i++) R(68 + i, sy - 10 - i, 18 - 2 * i, 1, "#11162c");
+    R(74, sy - 6, 3, 3, "#ffd07e");
+    var bl = 106, tl = 116, br = 134, tr = 124, H = 41, FR = "#141a30";
+    pxl(bl, sy - 1, tl, sy - H - 1, FR); pxl(bl + 1, sy - 1, tl + 1, sy - H - 1, FR);
+    pxl(br, sy - 1, tr, sy - H - 1, FR); pxl(br - 1, sy - 1, tr - 1, sy - H - 1, FR);
+    pxl(bl - 1, sy - 1, tl - 1, sy - H - 1, "#3d4a80");
+    for (i = 0; i < 5; i++) {
+      var h0 = i * 8, h1 = (i + 1) * 8;
+      var xl0 = bl + (tl - bl) * h0 / H, xr0 = br - (br - tr) * h0 / H, xl1 = bl + (tl - bl) * h1 / H, xr1 = br - (br - tr) * h1 / H;
+      pxl(xl0, sy - 1 - h0, xr1, sy - 1 - h1, FR); pxl(xr0, sy - 1 - h0, xl1, sy - 1 - h1, FR); pxl(xl1, sy - 1 - h1, xr1, sy - 1 - h1, FR);
+    }
+    R(113, sy - 45, 14, 2, FR);
+    disc(MXC, sy - 50, 5, "#2a3360"); disc(MXC, sy - 50, 3, FR);
+    var ph = reduce ? 0 : Math.floor(t / (fx.digging ? 120 : 600)) % 2;
+    if (ph) { R(MXC - 4, sy - 50, 9, 1, "#5a67ae"); R(MXC, sy - 54, 1, 9, "#5a67ae"); }
+    else { pxl(MXC - 3, sy - 53, MXC + 3, sy - 47, "#5a67ae"); pxl(MXC + 3, sy - 53, MXC - 3, sy - 47, "#5a67ae"); }
+    R(-PAD, sy - 1, BWD, 1, "#5aa86b"); R(-PAD, sy, BWD, 2, "#3a7650");
+    for (var x = -PAD; x < AW + PAD; x++) if (h2(x, 7) > 0.82) R(x, sy - 2, 1, 1, "#5aa86b");
+  }
+
+  function drawFx(t) {
+    var i;
+    for (i = 0; i < 12; i++) {
+      var mx = MXC - 38 + Math.floor(h2(i, 1) * 76);
+      var my = FY - 44 + ((Math.floor(h2(i, 2) * 70 - t / (170 + 40 * h2(i, 3))) % 70) + 70) % 70;
+      R(mx, my, 1, 1, "#ffeab0");
+    }
+    var sd = (t - fx.sparkAt) / 700;
+    if (sd >= 0 && sd < 1) {
+      for (i = 0; i < 14; i++) {
+        var ang = -1.57 + (h2(i, 31) - 0.5) * 2.6, spd = 20 + h2(i, 32) * 34;
+        var px = MXC + Math.round(Math.cos(ang) * spd * sd), py = FY - 12 + Math.round(Math.sin(ang) * spd * sd + 40 * sd * sd);
+        R(px, py, sd < 0.5 ? 2 : 1, sd < 0.5 ? 2 : 1, i % 2 ? "#ffd45e" : "#fff3b0");
+      }
+    }
+    var dd = (t - fx.deathAt) / 1000;
+    if (dd >= 0 && dd < 1) {
+      for (i = 0; i < 10; i++) {
+        if ((i + Math.floor(dd * 8)) % 2) continue;
+        R(MXC - 14 + Math.floor(h2(i, 41) * 28), FY - 8 - Math.round(dd * 26 * h2(i, 42)), 3, 3, "#8f8f98");
+      }
+    }
+  }
+
+  function draw(t) {
+    var wm = shown * LAY + 34, cam = Math.round(wm - FY);
+    if (cam !== lastCam) { buildRock(cam); lastCam = cam; }
+    o.fillStyle = "#07090c"; o.fillRect(0, 0, BWD, AH);
+    o.save(); o.translate(PAD, 0);
+    o.drawImage(rockC, -PAD, 0);
+    drawShaft(cam, wm);
+    buildOverlay(cam, t);
+    o.drawImage(ovlC, -PAD, 0);
+    drawOre(cam, t);
+    drawMiner(t);
+    if (rubble) drawRubble(t);
+    drawSurface(cam, t);
+    drawFx(t);
+    o.restore();
+    var ps = cv.width / artW, since = t - fx.shakeAt, ox = 0, oy = 0;
+    if (since >= 0 && since < 450 && !reduce) {
+      var amp = 2 * (1 - since / 450);
+      ox = Math.round((Math.random() - 0.5) * 2 * amp) * ps; oy = Math.round((Math.random() - 0.5) * 2 * amp) * ps;
+    }
+    cx.imageSmoothingEnabled = false;
+    cx.fillStyle = "#07090c"; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.drawImage(off, PAD - Math.floor((artW - AW) / 2), 0, artW, AH, ox, oy, cv.width, cv.height);
+  }
+
+  var last = 0;
+  function frame(t) {
+    if (t - last > 40) {
+      last = t;
+      var tgt = Math.min(MAXL, S.layer - 1);
+      if (Math.abs(tgt - shown) < 0.02) shown = tgt; else shown += (tgt - shown) * 0.2;
+      draw(t);
+    }
+    requestAnimationFrame(frame);
+  }
+  resize();
+  window.addEventListener("resize", function () { resize(); draw(performance.now()); });
+  draw(0);
+  if (!reduce) requestAnimationFrame(frame);
+  else { setInterval(function () { shown = Math.min(MAXL, S.layer - 1); draw(performance.now()); }, 300); }
+
+  /* pixel gem for the logo */
+  (function () {
+    var rows = [".....L.....", "....LLm....", "...LLLmm...", "..LLLLmmm..", ".LLLLLmmmm.", "LLLLLmmmmmm", ".mmmmmDDDD.", "..mmmmDDD..",
+                "...mmmDD...", "....mmD....", ".....D.....", ".....K.....", ".....K.....", ".....K.....", "....KKK...."];
+    var s = "";
+    rows.forEach(function (row, y) {
+      for (var x = 0; x < row.length; x++) {
+        var c = row[x];
+        if (c === ".") continue;
+        var base = c === "K" ? "var(--ink)" : "var(--accent)";
+        s += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + base + '"/>';
+        if (c === "L") s += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="#fff" fill-opacity="0.38"/>';
+        if (c === "D") s += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="#000" fill-opacity="0.3"/>';
+      }
+    });
+    var g = document.getElementById("gem");
+    if (g) g.innerHTML = s;
+  })();
+
+  /* ---------- UI ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var busy = false, aim = false;
+  var NAMES = ["A", "B", "C"];
+
+  function pct(p) {
+    var v = p * 100;
+    return (v < 1 ? v.toFixed(1) : Math.round(v)) + "%";
+  }
+  function say(text, cls) { var m = $("msg"); m.textContent = text; m.className = "msg" + (cls ? " " + cls : ""); }
+
+  function renderShafts() {
+    var box = $("shafts");
+    box.innerHTML = "";
+    if (S.status !== "play") return;
+    var L = genLayer(S.key, S.layer);
+    var pk = S.peek[S.layer];
+    for (var i = 0; i < 3; i++) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "shaft" + (aim ? " aim" : "");
+      var known = pk && pk.i === i ? (pk.mine ? "mine" : "clear") : null;
+      var risk = known === "mine" ? 1 : known === "clear" ? 0 : L.p[i];
+      var lvl = Math.round(L.r[i] / 10);
+      var cls = lvl <= 4 ? "lo" : lvl <= 7 ? "mid" : "hi";
+      var gauge = "";
+      for (var g = 0; g < 10; g++) gauge += '<i class="' + (g < lvl ? "on " + cls : "") + '"></i>';
+      b.innerHTML =
+        '<span class="name"><span>Shaft ' + NAMES[i] + '</span>' + (known ? '<span class="tag ' + known + '">' + (known === "mine" ? "Cave-in" : "Clear") + '</span>' : "") + '</span>' +
+        '<span class="gauge" aria-hidden="true">' + gauge + '</span>' +
+        '<span class="row"><span>Cave-in</span><b>' + pct(risk) + '</b></span>' +
+        '<span class="row pay"><span>Pays</span><b>+' + L.pay[i] + '</b></span>';
+      b.setAttribute("aria-label", "Shaft " + NAMES[i] + ", tremor " + lvl + " of 10, cave-in chance " + pct(risk) + ", pays " + L.pay[i] + " points" + (aim ? ", light with lantern" : ""));
+      b.disabled = busy || (!aim && known === "mine");
+      (function (idx) { b.addEventListener("click", function () { onShaft(idx); }); })(i);
+      box.appendChild(b);
+    }
+  }
+
+  function renderLedger() {
+    var tb = $("ledger");
+    if (!S.ledger.length) { tb.innerHTML = '<tr><td colspan="4" style="color:var(--muted)">Nothing dug yet.</td></tr>'; return; }
+    tb.innerHTML = S.ledger.map(function (e) {
+      var res = e.res === "safe" ? "Held, +" + e.pay : e.res === "shield" ? "Shield saved you" : "Cave-in, lost " + e.lost;
+      return "<tr><td>" + e.layer + "</td><td>" + NAMES[e.i] + "</td><td>" + pct(e.p) + '</td><td class="' + e.res + '">' + res + "</td></tr>";
+    }).join("");
+  }
+
+  function survivalOdds() {
+    var p = 1;
+    S.ledger.forEach(function (e) { if (e.res !== "mine") p *= (1 - e.p); });
+    return p;
+  }
+  function shareText() {
+    var marks = S.ledger.map(function (e) { return e.res === "safe" ? "■" : e.res === "shield" ? "◆" : "✕"; }).join("");
+    if (S.status === "cashed") marks += "▲";
+    if (S.status === "bedrock") marks += "▼";
+    var line2 = S.status === "dead"
+      ? "Cave-in at layer " + S.layer + ". Lost " + S.ledger[S.ledger.length - 1].lost + " pts."
+      : S.status === "bedrock" ? "Bedrock reached. " + score(S) + " pts."
+      : "Cashed out " + score(S) + " pts at " + cleared(S) + " m.";
+    return "Minesline No." + dayNo(S.key) + "\n" + line2 + "\n" + marks;
+  }
+  function nextIn() {
+    var n = new Date(); var m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1);
+    var s = Math.max(0, Math.floor((m - n) / 1000));
+    var p = function (v) { return String(v).padStart(2, "0"); };
+    return p(Math.floor(s / 3600)) + ":" + p(Math.floor(s / 60) % 60) + ":" + p(s % 60);
+  }
+
+  function renderResult() {
+    var box = $("result");
+    if (S.status === "play") { box.hidden = true; return; }
+    box.hidden = false;
+    var dead = S.status === "dead";
+    var lostAmt = dead ? S.ledger[S.ledger.length - 1].lost : 0;
+    var head = dead ? "Cave-in" : S.status === "bedrock" ? "Bedrock" : "Cashed out";
+    var sub = dead
+      ? "You hit a cave-in on layer " + S.layer + " and lost a haul of " + lostAmt + "."
+      : S.status === "bedrock" ? "You reached the bottom of the mountain." : "You walked out with the haul.";
+    box.innerHTML =
+      "<h2>" + head + "</h2>" +
+      '<div class="big ' + (dead ? "lost" : "won") + '">' + score(S) + ' <small style="font-size:18px;color:var(--muted)">pts</small></div>' +
+      "<p>" + sub + " You cleared " + cleared(S) + " m. The odds of surviving every shaft you picked were " + pct(survivalOdds()) + ".</p>" +
+      '<textarea class="sharebox" id="share" readonly aria-label="Result to share"></textarea>' +
+      '<div class="actions"><button class="cash" id="copy" type="button">Copy result</button><span class="next">Next dig in <span id="countdown">' + nextIn() + "</span></span></div>";
+    $("share").value = shareText();
+    $("copy").addEventListener("click", function () {
+      var ta = $("share"), btn = $("copy");
+      var done = function (ok) { btn.textContent = ok ? "Copied" : "Press Ctrl+C to copy"; setTimeout(function () { btn.textContent = "Copy result"; }, 2000); };
+      try {
+        navigator.clipboard.writeText(ta.value).then(function () { done(true); }, function () { ta.select(); done(false); });
+      } catch (e) { ta.select(); done(false); }
+    });
+  }
+
+  function render() {
+    $("dayline").textContent = "Dig No. " + dayNo(S.key);
+    $("stDepth").textContent = cleared(S) + " m";
+    $("stLayer").textContent = Math.min(MAXL, S.layer) + " / " + MAXL;
+    $("stHaul").textContent = S.status === "dead" ? "0" : S.haul;
+    var lan = $("toolLantern");
+    lan.disabled = !S.lantern || S.status !== "play" || busy;
+    lan.setAttribute("aria-pressed", aim ? "true" : "false");
+    lan.textContent = "Lantern ×" + (S.lantern ? 1 : 0);
+    var sh = $("toolShield");
+    sh.className = "badge" + (S.shield ? "" : " off");
+    sh.textContent = "Shield ×" + (S.shield ? 1 : 0);
+    $("toolHint").textContent = aim ? "Pick the shaft you want to light." : "The lantern shows what is really behind one shaft. The shield survives one cave-in.";
+    var playing = S.status === "play";
+    $("play").hidden = !playing;
+    $("prompt").textContent = "Layer " + Math.min(MAXL, S.layer) + " · " + (Math.min(MAXL, S.layer) * DEPTH_PER) + " m";
+    var co = $("cashout");
+    co.textContent = "Cash out " + S.haul;
+    co.disabled = busy || S.haul === 0;
+    renderShafts();
+    renderLedger();
+    renderResult();
+  }
+
+  function onShaft(i) {
+    if (busy || S.status !== "play") return;
+    if (aim) {
+      step(S, { t: "lantern", i: i });
+      aim = false; save();
+      var pk = S.peek[S.layer];
+      say("Shaft " + NAMES[i] + (pk.mine ? " is a cave-in. Leave it." : " is clear."), pk.mine ? "bad" : "good");
+      render();
+      return;
+    }
+    busy = true; fx.digging = 1; render();
+    say("Digging shaft " + NAMES[i] + "...");
+    setTimeout(function () {
+      var before = S.layer, haulBefore = S.haul, shieldBefore = S.shield;
+      step(S, { t: "dig", i: i });
+      save();
+      fx.digging = 0;
+      var e = S.ledger[S.ledger.length - 1];
+      if (e.res === "safe") { fx.sparkAt = performance.now(); say("Shaft " + NAMES[i] + " held. +" + e.pay + " to your haul.", "good"); }
+      else if (e.res === "shield") { fx.shakeAt = performance.now(); say("Cave-in. The shield took the hit and is gone. No points from this layer.", "bad"); }
+      else { fx.shakeAt = performance.now(); fx.deathAt = fx.shakeAt; rubble = true; say("Cave-in. The " + e.lost + " point haul is gone.", "bad"); }
+      if (S.status === "bedrock") say("Bedrock. You cleared the whole mountain.", "good");
+      busy = false; render();
+    }, reduce ? 50 : 750);
+  }
+
+  $("toolLantern").addEventListener("click", function () {
+    if (busy || !S.lantern || S.status !== "play") return;
+    aim = !aim; render();
+  });
+  $("cashout").addEventListener("click", function () {
+    if (busy || S.status !== "play" || S.haul === 0) return;
+    step(S, { t: "cash" }); save(); aim = false;
+    say("You cashed out " + S.haul + " points.", "good"); render();
+  });
+
+  setInterval(function () { var c = $("countdown"); if (c) c.textContent = nextIn(); }, 1000);
+
+  if (S.status !== "play") say(S.status === "dead" ? "Today's dig is over. Come back tomorrow." : "Today's dig is over. Come back tomorrow.");
+  render();
+})();
+</script>
+
+</body>
+</html>
